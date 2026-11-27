@@ -1,0 +1,74 @@
+name: 构建《第十次》签名 APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '第十次_浏览器试玩.html'
+      - '第十次_Android壳/**'
+      - '.github/workflows/build.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Gradle 8.2
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.2'
+
+      - name: 注入最新单文件游戏
+        run: |
+          mkdir -p '第十次_Android壳/app/src/main/assets'
+          cp '第十次_浏览器试玩.html' '第十次_Android壳/app/src/main/assets/game.html'
+
+      - name: 恢复或首次生成签名
+        working-directory: 第十次_Android壳
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD || 'tenth2026' }}
+          KEY_PASS: ${{ secrets.KEY_PASSWORD || 'tenth2026' }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > release.keystore
+            echo '已从 Secret 恢复既有签名（可覆盖安装）'
+          else
+            echo '⚠️ 未配置 KEYSTORE_BASE64：本次生成新签名，务必下载并异地备份'
+            keytool -genkeypair -v -keystore release.keystore \
+              -alias tenth -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$KS_PASS" -keypass "$KEY_PASS" \
+              -dname 'CN=TenthTime, OU=Dev, O=TenthTime, L=NA, S=NA, C=CN'
+          fi
+
+      - name: assembleRelease
+        working-directory: 第十次_Android壳
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'tenth2026' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'tenth2026' }}
+          KEY_ALIAS: tenth
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: 上传 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: tenth-time-apk
+          path: '第十次_Android壳/app/build/outputs/apk/release/*.apk'
+          if-no-files-found: error
+
+      - name: 上传签名（首次构建后请下载备份）
+        uses: actions/upload-artifact@v4
+        with:
+          name: tenth-time-keystore
+          path: '第十次_Android壳/release.keystore'
+          if-no-files-found: warn
