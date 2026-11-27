@@ -3,7 +3,7 @@ plugins { id 'com.android.application' }
 /* 签名来自 GitHub Actions Secret（KEYSTORE_BASE64 解码出的 release.keystore）。
    本地没有 keystore 时自动退回 debug 签名，保证 CI 首次构建也能出包。
    ⚠️ 正式提审必须用同一份 keystore，否则后续版本无法覆盖安装。 */
-def ks = file(System.getenv('KEYSTORE_FILE') ?: 'release.keystore')
+def ks = rootProject.file(System.getenv('KEYSTORE_FILE') ?: 'release.keystore')
 def hasKs = ks.exists()
 
 android {
